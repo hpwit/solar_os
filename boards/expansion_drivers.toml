@@ -663,14 +663,6 @@ hint = "0..255"
 min = 0
 max = 255
 
-[[drivers.ch422g.bindings]]
-key = "touch_int"
-kind = "parameter"
-role = "touch_int"
-hint = "gpio"
-min = 0
-max = 48
-
 [drivers.m5ioe1]
 summary = "M5IOE1 14-line I2C GPIO controller"
 package = "m5ioe1"
