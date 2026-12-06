@@ -632,6 +632,45 @@ hint = "0..65535"
 min = 0
 max = 65535
 
+[drivers.ch422g]
+summary = "CH422G I2C output expander"
+package = "ch422g"
+targets = ["esp32s3"]
+capabilities = ["expansion_i2c"]
+early = true
+default_name = "gpiox0"
+
+[[drivers.ch422g.bindings]]
+key = "i2c"
+kind = "i2c_bus"
+hint = "bus"
+required = true
+
+[[drivers.ch422g.bindings]]
+key = "output"
+kind = "parameter"
+role = "output"
+hint = "0..255"
+required = true
+min = 0
+max = 255
+
+[[drivers.ch422g.bindings]]
+key = "reset_pulse"
+kind = "parameter"
+role = "reset_pulse"
+hint = "0..255"
+min = 0
+max = 255
+
+[[drivers.ch422g.bindings]]
+key = "touch_int"
+kind = "parameter"
+role = "touch_int"
+hint = "gpio"
+min = 0
+max = 48
+
 [drivers.m5ioe1]
 summary = "M5IOE1 14-line I2C GPIO controller"
 package = "m5ioe1"
@@ -2584,6 +2623,16 @@ kind = "gpio"
 hint = "gpio25"
 required = true
 allowed = [25]
+
+[drivers.rgb-panel]
+summary = "parallel RGB565 panel (ESP32-S3 LCD controller)"
+package = "driver_display_rgb_panel"
+targets = ["esp32s3"]
+capabilities = ["gfx"]
+board_capabilities = ["display", "gfx"]
+board_driver = "display_rgb_panel"
+early = true
+default_name = "display0"
 
 [drivers.qemu-rgb]
 summary = "QEMU virtual RGB panel"

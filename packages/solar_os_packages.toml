@@ -755,6 +755,11 @@ label = "PCA9535 GPIO controller"
 category = "Expansion hardware"
 members = ["pca9535"]
 
+[groups.ch422g]
+label = "CH422G output expander"
+category = "Expansion hardware"
+members = ["ch422g"]
+
 [groups.m5ioe1]
 label = "M5IOE1 GPIO controller"
 category = "Expansion hardware"
@@ -924,6 +929,11 @@ members = ["driver_xpt2046"]
 label = "QEMU virtual RGB display"
 category = "Expansion hardware"
 members = ["driver_display_qemu_rgb"]
+
+[groups.rgb_panel]
+label = "Parallel RGB panel"
+category = "Expansion hardware"
+members = ["driver_display_rgb_panel"]
 
 [groups.qemu_mono]
 label = "QEMU virtual monochrome display"
@@ -2596,6 +2606,14 @@ sources = ["drivers/pca9535.c", "services/solar_os_pca9535.c", "services/solar_o
 requires = ["esp_driver_i2c"]
 capabilities = ["i2c"]
 
+[packages.ch422g]
+label = "expansion.ch422g"
+depends = ["service_expansion", "service_i2c"]
+expansion_drivers = ["solar_os_ch422g_expansion_driver"]
+sources = ["services/solar_os_ch422g.c"]
+requires = ["esp_driver_i2c", "esp_driver_gpio"]
+capabilities = ["i2c"]
+
 [packages.m5ioe1]
 label = "expansion.m5ioe1"
 depends = ["service_expansion", "service_i2c"]
@@ -3178,6 +3196,18 @@ targets = ["esp32s3"]
 expansion_drivers = ["solar_os_qemu_rgb_expansion_driver"]
 depends = ["driver_display_qemu_backend"]
 capabilities = ["qemu", "gfx"]
+
+[packages.driver_display_rgb_panel]
+label = "driver.display-rgb-panel"
+targets = ["esp32s3"]
+expansion_drivers = ["solar_os_rgb_panel_expansion_driver"]
+depends = ["service_expansion"]
+sources = [
+  "board/solar_os_board_display_expansion.c",
+  "services/solar_os_rgb_panel_display.c",
+]
+requires = ["esp_lcd", "u8g2"]
+capabilities = ["gfx"]
 
 [packages.driver_display_qemu_backend]
 label = "driver.display-qemu-backend"

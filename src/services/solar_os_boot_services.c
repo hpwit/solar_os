@@ -114,6 +114,15 @@ void solar_os_boot_services_init(uint32_t now_ms)
     if (usb_err != ESP_OK) {
         SOLAR_OS_LOGW(TAG, "USB unavailable: %s", esp_err_to_name(usb_err));
     }
+#if defined(SOLAR_OS_BOARD_USB_DEFAULT_HOST) && SOLAR_OS_BOARD_USB_DEFAULT_HOST
+    /* the board's native USB port is a host socket (a keyboard's) */
+    else {
+        const esp_err_t host_err = solar_os_usb_set_mode(SOLAR_OS_USB_MODE_HOST);
+        if (host_err != ESP_OK) {
+            SOLAR_OS_LOGW(TAG, "USB host unavailable: %s", esp_err_to_name(host_err));
+        }
+    }
+#endif
 #elif SOLAR_OS_PACKAGE_SERVICE_USB_CDC
     if (solar_os_board_has(SOLAR_OS_BOARD_CAP_CDC)) {
         const esp_err_t cdc_err =
