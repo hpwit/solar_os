@@ -1,3 +1,4 @@
+#include "esp_timer.h"
 #include "solar_os_config.h"
 
 #if SOLAR_OS_PACKAGE_SERVICE_NATIVE_MODULES
@@ -22,7 +23,19 @@ static esp_err_t native_shell_write(const char *text, size_t text_len, void *use
         return ESP_ERR_INVALID_ARG;
     }
 
-    return solar_os_shell_io_write_len(io, text, text_len);
+    const esp_err_t err = solar_os_shell_io_write_len(io, text, text_len);
+    /* A native command runs on the shell's own task, whose loop draws the
+     * terminal: without this, a display shell shows nothing a command prints
+     * until it returns (a progress line, a long job's output). At most ten
+     * draws a second; the terminal draws nothing while a display lease
+     * blocks it. A port shell has nothing to draw. */
+    static int64_t last_draw_us;
+    const int64_t now_us = esp_timer_get_time();
+    if (err == ESP_OK && now_us - last_draw_us >= 100000) {
+        last_draw_us = now_us;
+        (void)solar_os_shell_io_flush(io);
+    }
+    return err;
 }
 
 static esp_err_t native_shell_launch_foreground(solar_os_context_t *ctx,
