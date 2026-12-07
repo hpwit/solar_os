@@ -284,6 +284,11 @@ static const struct {
 } native_code_api = {1U, sizeof(native_code_api), native_code_publish};
 #endif
 
+/* PROPOSED (solaros-livescript docs/host-hooks.md): the panel's frame buffer
+ * for a native program, from a display driver that has one (rgb-lgfx). */
+const void *solar_os_native_framebuffer_service(uint32_t abi_version, uint32_t minimum_struct_size)
+    __attribute__((weak));
+
 static const void *native_get_service(const char *name,
                                       uint32_t abi_version,
                                       uint32_t minimum_struct_size,
@@ -294,6 +299,9 @@ static const void *native_get_service(const char *name,
 #if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_SPIRAM
     if (!strcmp(name, "code") && abi == 1U && minimum <= sizeof(native_code_api)) return &native_code_api;
 #endif
+    if (!strcmp(name, "framebuffer"))
+        return solar_os_native_framebuffer_service != NULL ?
+            solar_os_native_framebuffer_service(abi, minimum) : NULL;
 #include "generated/native_root_early_dispatch.inc"
     native_run_scope_t *scope = scoped ? native_run_scope_current() : NULL;
     if (scope != NULL && scope->options.get_service != NULL) {

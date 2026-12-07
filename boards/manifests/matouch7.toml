@@ -2,9 +2,11 @@ schema = 1
 
 # Makerfabs MaTouch ESP32-S3 7-inch, 800x480 parallel RGB panel, on an
 # ESP32-S3-WROOM-1-N16R8 (16 MB flash, 8 MB octal PSRAM).
-# - The panel: 16 RGB565 data lines on the S3's LCD controller (rgb-panel).
-# - A CH422G I2C expander drives the backlight, the panel reset, the SD
-#   card's D3 and the USB port selection.
+# - The panel: 16 RGB565 data lines, driven as in solarOSmatouch by the locally
+#   modified LovyanGFX Bus_RGB (components/lovyangfx, driver rgb-lgfx): two
+#   frame buffers in PSRAM, scanned out through internal line buffers.
+# - A CH422G I2C expander (driven by rgb-lgfx) for the backlight, the panel
+#   reset, the SD card's D3 and the USB port selection.
 # - No touch controller.
 # - The USB-C "UART" connector is a CH343 bridge on UART0: the console and
 #   the serial shell. The native USB port (GPIO 19/20) is the keyboard socket:
@@ -23,7 +25,7 @@ platformio_board = "matouch7"
 [build]
 drivers = [
   "uart_esp_idf",
-  "display_rgb_panel",
+  "display_rgb_lgfx",
   "i2c_esp_idf",
   "gpio_esp_idf",
   "pwm_esp_idf",
@@ -38,30 +40,36 @@ psram_bytes = 8388608
 
 [defines]
 SOLAR_OS_BOARD_DISPLAY_CONTROLLER = '"RGB565"'
-SOLAR_OS_BOARD_DISPLAY_DRIVER_NAME = '"rgb-panel"'
+SOLAR_OS_BOARD_DISPLAY_DRIVER_NAME = '"rgb-lgfx"'
 SOLAR_OS_BOARD_DISPLAY_WIDTH = "800"
 SOLAR_OS_BOARD_DISPLAY_HEIGHT = "480"
-# The panel: B0..B4, G0..G5, R0..R4 (as the board's Arduino examples), a
-# 16 MHz pixel clock (steady next to SolarOS's PSRAM traffic; 20 MHz is the
-# panel's own), 4/8/8 sync pulse/back/front porches, data on PCLK's falling
-# edge, and 4 lines of bounce buffer in internal RAM (13 KB: Wi-Fi, Bluetooth
-# and the USB host need the rest).
-SOLAR_OS_BOARD_RGB_PANEL_DATA_PINS = "14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40"
-SOLAR_OS_BOARD_RGB_PANEL_PIN_DE = "5"
-SOLAR_OS_BOARD_RGB_PANEL_PIN_VSYNC = "3"
-SOLAR_OS_BOARD_RGB_PANEL_PIN_HSYNC = "46"
-SOLAR_OS_BOARD_RGB_PANEL_PIN_PCLK = "7"
-SOLAR_OS_BOARD_RGB_PANEL_PCLK_HZ = "16000000"
-SOLAR_OS_BOARD_RGB_PANEL_PCLK_ACTIVE_NEG = "1"
-SOLAR_OS_BOARD_RGB_PANEL_HSYNC_PULSE = "4"
-SOLAR_OS_BOARD_RGB_PANEL_HSYNC_BACK = "8"
-SOLAR_OS_BOARD_RGB_PANEL_HSYNC_FRONT = "8"
-SOLAR_OS_BOARD_RGB_PANEL_VSYNC_PULSE = "4"
-SOLAR_OS_BOARD_RGB_PANEL_VSYNC_BACK = "8"
-SOLAR_OS_BOARD_RGB_PANEL_VSYNC_FRONT = "8"
-SOLAR_OS_BOARD_RGB_PANEL_BOUNCE_LINES = "4"
+# solarOSmatouch's panel settings: B0..B4, G0..G5, R0..R4, 16 MHz pixel clock,
+# 8/4/8 front porch/pulse/back porch, 10 lines of bounce buffer.
+SOLAR_OS_BOARD_RGB_DATA_PINS = "14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40"
+SOLAR_OS_BOARD_RGB_PIN_HENABLE = "5"
+SOLAR_OS_BOARD_RGB_PIN_VSYNC = "3"
+SOLAR_OS_BOARD_RGB_PIN_HSYNC = "46"
+SOLAR_OS_BOARD_RGB_PIN_PCLK = "7"
+SOLAR_OS_BOARD_RGB_PCLK_HZ = "16000000"
+SOLAR_OS_BOARD_RGB_BOUNCE_LINES = "10"
+SOLAR_OS_BOARD_RGB_HSYNC_TIMING = "8, 4, 8"
+SOLAR_OS_BOARD_RGB_VSYNC_TIMING = "8, 4, 8"
+SOLAR_OS_BOARD_RGB_PCLK_IDLE_HIGH = "1"
+SOLAR_OS_BOARD_RGB_TOUCH_INT_PIN = "-1"
+# The panel's interrupts on core 1: upstream keeps the USB host (keyboard)
+# and Wi-Fi on core 0, whose critical sections delay the line copies there
+# (solarOSmatouch moved the USB host to core 1 instead).
+SOLAR_OS_BOARD_RGB_ISR_CORE = "1"
+# CH422G outputs (as solarOSmatouch): EXIO1 touch reset, EXIO2 backlight, EXIO3 LCD reset, EXIO4 SD D3 high; EXIO5
+# USB_SEL low (the native USB port is the host socket).
+SOLAR_OS_BOARD_RGB_EXPANDER_ON_VALUE = "0x1E"
+SOLAR_OS_BOARD_RGB_EXPANDER_BACKLIGHT_BIT = "0x04"
 # The native USB port is the keyboard socket: USB host from boot.
 SOLAR_OS_BOARD_USB_DEFAULT_HOST = "1"
+# Bluetooth off by default (as solarOSmatouch): its controller finds no free
+# interrupt next to the panel's and the keyboard is on USB. `ble` turns it on
+# for the next boot.
+SOLAR_OS_BOARD_DEFAULT_BLE_ENABLED = "0"
 SOLAR_OS_BOARD_DEFAULT_PORT_SHELL = '"uart0"'
 SOLAR_OS_BOARD_UART_PORT = "UART_NUM_0"
 SOLAR_OS_BOARD_PIN_UART_TX = "GPIO_NUM_43"
@@ -91,18 +99,11 @@ tx = 43
 rx = 44
 baud_rate = "SOLAR_OS_BUS_UART_DEFAULT_BAUD_RATE"
 
-# Before the panel: its reset and the backlight. Outputs: EXIO2 backlight,
-# EXIO3 panel reset (pulsed low first), EXIO4 SD D3 high; EXIO5 (USB select)
-# low: the native USB port is the host socket.
+# The display drives the CH422G (backlight, panel reset) on i2c0.
 [[devices]]
-driver = "ch422g"
-name = "gpiox0"
-bindings = { i2c = "i2c0", output = 0x1C, reset_pulse = 0x08 }
-
-[[devices]]
-driver = "rgb-panel"
+driver = "rgb-lgfx"
 name = "display0"
-bindings = {}
+bindings = { i2c = "i2c0" }
 
 [[pins]]
 gpio = 0

@@ -334,6 +334,21 @@
         "malloc": 1
       },
       "reason": "Module port macro/shim delegates to the host memory service; guest pointers stay fixed."
+    },
+    "src/drivers/rgb_lgfx.cpp": {
+      "calls": {
+        "heap_caps_malloc": 1,
+        "heap_caps_calloc": 5,
+        "xTaskCreatePinnedToCore": 1,
+        "new": 1
+      },
+      "reason": "RGB panel driver (solarOSmatouch): driver state and the LovyanGFX device in internal RAM (used from the panel interrupt), canvas, logo and the surface row hashes in PSRAM, placement new of the device, and its present task pinned next to the panel interrupt."
+    },
+    "src/services/solar_os_rgb_lgfx_display.c": {
+      "calls": {
+        "heap_caps_calloc": 1
+      },
+      "reason": "RGB panel expansion device record in internal RAM, allocated once at attach and freed at detach."
     }
   }
 }
