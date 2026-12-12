@@ -51,18 +51,23 @@ esp_err_t gt911_init(const char *i2c_bus,
 
 static esp_err_t reset_controller_pins(int irq_pin, int reset_pin, uint8_t address)
 {
+    /* Without an INT line (irq_pin < 0, MaTouch 5"): a plain reset; the
+     * address the controller then takes is found by trying both. */
     const gpio_config_t output = {
-        .pin_bit_mask = (1ULL << irq_pin) | (1ULL << reset_pin),
+        .pin_bit_mask = (irq_pin >= 0 ? (1ULL << irq_pin) : 0) | (1ULL << reset_pin),
         .mode = GPIO_MODE_OUTPUT,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&output), TAG, "reset pins failed");
     ESP_RETURN_ON_ERROR(gpio_set_level(reset_pin, 0), TAG, "reset low failed");
-    ESP_RETURN_ON_ERROR(gpio_set_level(irq_pin, address == GT911_ALTERNATE_ADDRESS), TAG, "address select failed");
+    if (irq_pin >= 0)
+        ESP_RETURN_ON_ERROR(gpio_set_level(irq_pin, address == GT911_ALTERNATE_ADDRESS), TAG, "address select failed");
     vTaskDelay(pdMS_TO_TICKS(10));
     ESP_RETURN_ON_ERROR(gpio_set_level(reset_pin, 1), TAG, "reset high failed");
     vTaskDelay(pdMS_TO_TICKS(60));
-    const gpio_config_t input = {.pin_bit_mask = 1ULL << irq_pin, .mode = GPIO_MODE_INPUT};
-    ESP_RETURN_ON_ERROR(gpio_config(&input), TAG, "release irq failed");
+    if (irq_pin >= 0) {
+        const gpio_config_t input = {.pin_bit_mask = 1ULL << irq_pin, .mode = GPIO_MODE_INPUT};
+        ESP_RETURN_ON_ERROR(gpio_config(&input), TAG, "release irq failed");
+    }
     vTaskDelay(pdMS_TO_TICKS(50));
     return ESP_OK;
 }
@@ -96,9 +101,9 @@ esp_err_t gt911_init_with_reset(const char *i2c_bus, uint8_t address,
         !valid_address(address) ||
         (alternate_address != 0U &&
          (!valid_address(alternate_address) || alternate_address == address)) ||
-        !GPIO_IS_VALID_GPIO(irq_pin) ||
+        (irq_pin >= 0 && !GPIO_IS_VALID_GPIO(irq_pin)) ||
         (reset_pin >= 0 && (!GPIO_IS_VALID_OUTPUT_GPIO(reset_pin) ||
-                           !GPIO_IS_VALID_OUTPUT_GPIO(irq_pin) || reset_pin == irq_pin)) ||
+                           (irq_pin >= 0 && !GPIO_IS_VALID_OUTPUT_GPIO(irq_pin)) || reset_pin == irq_pin)) ||
         (power_pin >= 0 && (!GPIO_IS_VALID_OUTPUT_GPIO(power_pin) ||
                            power_pin == irq_pin || power_pin == reset_pin)) ||
         (power_active_level != 0 && power_active_level != 1)) return ESP_ERR_INVALID_ARG;
@@ -120,13 +125,15 @@ esp_err_t gt911_init_with_reset(const char *i2c_bus, uint8_t address,
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 
-    const gpio_config_t input = {
-        .pin_bit_mask = 1ULL << (uint32_t)irq_pin,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_RETURN_ON_ERROR(gpio_config(&input), TAG, "irq config failed");
+    if (irq_pin >= 0) {
+        const gpio_config_t input = {
+            .pin_bit_mask = 1ULL << (uint32_t)irq_pin,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_ENABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        ESP_RETURN_ON_ERROR(gpio_config(&input), TAG, "irq config failed");
+    }
     ESP_RETURN_ON_ERROR(reset_controller(irq_pin, reset_pin, address), TAG, "reset failed");
     strlcpy(bus_name, i2c_bus, sizeof(bus_name));
     configured_address = address;

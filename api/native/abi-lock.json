@@ -3850,7 +3850,7 @@
       "declaration": "struct { solar_os_input_source_t source ; uint16_t physical_key ; uint16_t usage ; uint8_t key ; uint8_t modifiers ; solar_os_input_key_action_t action ; uint8_t layout_tag ; bool layout_switch ; } solar_os_input_key_event_t"
     },
     "solar_os_input_keyboard_layout_t": {
-      "declaration": "enum { SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_DE , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_UA , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_FR , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO , } solar_os_input_keyboard_layout_t"
+      "declaration": "enum { SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_DE , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_UA , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_FR , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO , SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH , } solar_os_input_keyboard_layout_t"
     },
     "solar_os_input_keymap_info_t": {
       "declaration": "struct { solar_os_input_source_t source ; uint32_t capabilities ; uint16_t key_count , first , stride ; uint8_t rows , cols ; } solar_os_input_keymap_info_t"

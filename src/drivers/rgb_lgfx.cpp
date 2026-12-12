@@ -317,6 +317,12 @@ static esp_err_t expander_write(rgb_lgfx_t *d, uint8_t address, uint8_t value)
 
 static esp_err_t expander_outputs(rgb_lgfx_t *d, bool backlight)
 {
+    if (d->config.backlight_pin >= 0) {
+        gpio_set_level((gpio_num_t)d->config.backlight_pin, backlight != d->config.backlight_active_low);
+        if (d->expander_bus[0] == '\0') {
+            return ESP_OK;
+        }
+    }
     uint8_t value = d->config.expander_on_value;
     if (!backlight) {
         value &= (uint8_t)~d->config.backlight_bit;
@@ -327,6 +333,12 @@ static esp_err_t expander_outputs(rgb_lgfx_t *d, bool backlight)
 /* Backlight on, LCD out of reset, GT911 reset with INT low (address 0x5D). */
 static void expander_power_up(rgb_lgfx_t *d)
 {
+    if (d->config.backlight_pin >= 0) {
+        const gpio_num_t bl = (gpio_num_t)d->config.backlight_pin;
+        gpio_reset_pin(bl);
+        gpio_set_direction(bl, GPIO_MODE_OUTPUT);
+        gpio_set_level(bl, !d->config.backlight_active_low);
+    }
     if (d->expander_bus[0] == '\0') {
         return;
     }

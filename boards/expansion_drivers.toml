@@ -3045,7 +3045,7 @@ allowed = [0x5d, 0x14]
 key = "irq"
 kind = "gpio"
 hint = "gpio"
-required = true
+required = false
 [[drivers.gt911.bindings]]
 key = "rotation"
 kind = "parameter"

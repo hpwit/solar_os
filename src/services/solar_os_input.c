@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "nvs.h"
+#include "solar_os_board.h" /* SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT */
 #include "solar_os_keyboard_layouts_generated.h"
 #include "solar_os_keys.h"
 #include "solar_os_memory.h"
@@ -138,10 +139,15 @@ static size_t input_gesture_queue_head;
 static size_t input_gesture_queue_count;
 static uint16_t input_repeat_rate_cps = INPUT_REPEAT_RATE_DEFAULT;
 static uint16_t input_repeat_delay_ms = INPUT_REPEAT_DELAY_DEFAULT_MS;
+/* A board's own keyboard (manifest: SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT),
+ * until a layout is chosen and saved */
+#ifndef SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT
+#define SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US
+#endif
 static solar_os_input_keyboard_layout_t input_keyboard_layout =
-    SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US;
+    SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT;
 static uint8_t input_keyboard_layouts[SOLAR_OS_INPUT_KEYBOARD_LAYOUTS_MAX] = {
-    SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US,
+    SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT,
 };
 static size_t input_keyboard_layout_count = 1;
 static size_t input_keyboard_layout_index;
@@ -293,6 +299,7 @@ static const char *const input_keyboard_layout_names[] = {
     [SOLAR_OS_INPUT_KEYBOARD_LAYOUT_UA] = "ua",
     [SOLAR_OS_INPUT_KEYBOARD_LAYOUT_FR] = "fr",
     [SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO] = "ro",
+    [SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH] = "matouch",
 };
 
 /* Layout indexes are stored in NVS and must match the generated table order. */
@@ -305,6 +312,8 @@ _Static_assert(SOLAR_OS_KEYBOARD_LAYOUT_INDEX_UA == SOLAR_OS_INPUT_KEYBOARD_LAYO
 _Static_assert(SOLAR_OS_KEYBOARD_LAYOUT_INDEX_FR == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_FR,
                "keyboard layout table order");
 _Static_assert(SOLAR_OS_KEYBOARD_LAYOUT_INDEX_RO == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO,
+               "keyboard layout table order");
+_Static_assert(SOLAR_OS_KEYBOARD_LAYOUT_INDEX_MATOUCH == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH,
                "keyboard layout table order");
 _Static_assert(SOLAR_OS_KEYBOARD_LAYOUT_COUNT ==
                    sizeof(input_keyboard_layout_names) / sizeof(input_keyboard_layout_names[0]),
@@ -921,7 +930,7 @@ esp_err_t solar_os_input_init(void)
         repeat_err = ESP_ERR_INVALID_ARG;
     }
 
-    uint16_t layout_value = SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US;
+    uint16_t layout_value = SOLAR_OS_BOARD_DEFAULT_KEYBOARD_LAYOUT;
     esp_err_t layout_err = input_load_layout_namespace(INPUT_NVS_NAMESPACE,
                                                        &layout_value);
     if (layout_err == ESP_ERR_NVS_NOT_FOUND) {
@@ -3439,7 +3448,7 @@ static solar_os_input_text_t input_resolve_layout_key(solar_os_input_key_event_t
     solar_os_input_text_t text = {0};
     uint8_t byte = 0;
     if (event->layout_tag != 0U &&
-        (unsigned)event->layout_tag - 1U <= (unsigned)SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO) {
+        (unsigned)event->layout_tag - 1U <= (unsigned)SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH) {
         layout = (solar_os_input_keyboard_layout_t)(event->layout_tag - 1U);
     }
     if (!input_layout_lookup(event->usage, event->modifiers,
@@ -3617,8 +3626,21 @@ uint8_t solar_os_input_translate_hid_usage(uint16_t usage,
     if (ctrl && alt && usage == 0x4cU) {
         return SOLAR_OS_KEY_APP_EXIT;
     }
+    /* The MaTouch keyboard: Left-Ctrl alone types the symbol printed on the
+     * key (the layout's third level), when it has one */
+    if (layout == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH && ctrl && !alt &&
+        (modifiers & SOLAR_OS_INPUT_MOD_SHIFT) == 0U) {
+        const solar_os_keyboard_layout_key_t *k =
+            input_layout_key(input_layout_table(layout), usage);
+        if (k != NULL && (k->dead & (1U << SOLAR_OS_KEYBOARD_LAYOUT_LEVEL_ALTGR)) == 0U &&
+            k->chars[SOLAR_OS_KEYBOARD_LAYOUT_LEVEL_ALTGR] > 0x20U &&
+            k->chars[SOLAR_OS_KEYBOARD_LAYOUT_LEVEL_ALTGR] < 0x7fU) {
+            return (uint8_t)k->chars[SOLAR_OS_KEYBOARD_LAYOUT_LEVEL_ALTGR];
+        }
+    }
     if (ctrl && !alt) {
-        if (layout == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US && usage == 0x30U) {
+        if ((layout == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_US ||
+             layout == SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH) && usage == 0x30U) {
             return SOLAR_OS_KEY_APP_EXIT;
         }
         if (usage == 0x2eU ||

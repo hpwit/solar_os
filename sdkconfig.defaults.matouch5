@@ -1,0 +1,9 @@
+# MaTouch ESP32-S3 5-inch 800x480 RGB V2.0 (N16R8), applied after sdkconfig.defaults.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+# The USB-C "UART" connector is a CP2104 bridge on UART0; the native USB port
+# (GPIO 19/20) is the keyboard socket. The boot log and panics go to UART0.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set
+# CONFIG_ESP_CONSOLE_USB_CDC is not set
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_USB_HOST_HUBS_SUPPORTED=y

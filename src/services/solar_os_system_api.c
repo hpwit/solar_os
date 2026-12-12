@@ -302,30 +302,6 @@ static const solar_os_native_driver_registration_api_v1_t native_driver_registra
 };
 #endif
 
-#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_SPIRAM
-/* PROPOSED (solaros-livescript docs/host-hooks.md): code written at run time
- * into a PSRAM buffer, made visible to instruction fetch at its alias. */
-#include "esp_cache.h"
-#include "soc/soc.h"
-static void *native_code_publish(void *buffer, size_t bytes)
-{
-    uintptr_t data = (uintptr_t)buffer;
-    if (buffer == NULL || bytes == 0 || data < SOC_DROM_LOW || data + bytes > SOC_DROM_HIGH)
-        return NULL;
-    if (esp_cache_msync(buffer, bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) != ESP_OK)
-        return NULL;
-    uintptr_t run = data + (SOC_IROM_LOW - SOC_DROM_LOW);
-    uintptr_t line = CONFIG_ESP32S3_INSTRUCTION_CACHE_LINE_SIZE;
-    uintptr_t begin = run & ~(line - 1), end = (run + bytes + line - 1) & ~(line - 1);
-    if (esp_cache_msync((void *)begin, end - begin, ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_TYPE_INST) != ESP_OK)
-        return NULL;
-    return (void *)run;
-}
-static const struct {
-    uint32_t abi_version, struct_size;
-    void *(*publish)(void *buffer, size_t bytes);
-} native_code_api = {1U, sizeof(native_code_api), native_code_publish};
-#endif
 
 /* PROPOSED (solaros-livescript docs/host-hooks.md): the panel's frame buffer
  * for a native program, from a display driver that has one (rgb-lgfx). */
@@ -339,9 +315,6 @@ static const void *native_get_service(const char *name,
 {
     const uint32_t abi = abi_version, minimum = minimum_struct_size;
     if (!name) return NULL;
-#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_SPIRAM
-    if (!strcmp(name, "code") && abi == 1U && minimum <= sizeof(native_code_api)) return &native_code_api;
-#endif
     if (!strcmp(name, "framebuffer"))
         return solar_os_native_framebuffer_service != NULL ?
             solar_os_native_framebuffer_service(abi, minimum) : NULL;

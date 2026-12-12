@@ -51,6 +51,9 @@ typedef struct {
     int8_t touch_int_pin; /* GT911 INT, held low during reset to pick 0x5D */
     uint8_t expander_on_value;
     uint8_t backlight_bit;
+    /* Or a GPIO for the backlight (MaTouch 5": GPIO 10, low = on); -1: none */
+    int8_t backlight_pin;
+    bool backlight_active_low;
     const u8g2_cb_t *rotation;
 } rgb_lgfx_config_t;
 

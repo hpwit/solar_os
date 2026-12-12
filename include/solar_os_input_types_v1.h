@@ -79,6 +79,8 @@ typedef enum {
     SOLAR_OS_INPUT_KEYBOARD_LAYOUT_UA,
     SOLAR_OS_INPUT_KEYBOARD_LAYOUT_FR,
     SOLAR_OS_INPUT_KEYBOARD_LAYOUT_RO,
+    /* The MaTouch sketches' keyboard: Left-Ctrl alone gives its symbols */
+    SOLAR_OS_INPUT_KEYBOARD_LAYOUT_MATOUCH,
 } solar_os_input_keyboard_layout_t;
 
 typedef enum {

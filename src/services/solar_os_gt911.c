@@ -30,6 +30,7 @@ typedef struct {
     int16_t x, y;
     solar_os_input_source_t source;
     TaskHandle_t worker_task;
+    bool worker_external; /* its stack in PSRAM */
 } gt911_device_t;
 
 static const char *TAG = "gt911";
@@ -83,7 +84,8 @@ static esp_err_t parse(const solar_os_expansion_binding_t *bindings, size_t coun
             device->rotation=(uint8_t)b->value; rotation=true;
         } else return ESP_ERR_INVALID_ARG;
     }
-    return bus && addr && irq && rotation && (!active || power) &&
+    (void)irq; /* optional: the controller is polled; without it, a plain reset */
+    return bus && addr && rotation && (!active || power) &&
         (!alternate_addr || device->alternate_address != device->address)
         ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
@@ -105,7 +107,7 @@ esp_err_t solar_os_gt911_attach(const char *name,
     ESP_RETURN_ON_ERROR(parse(bindings, binding_count, &candidate), TAG, "invalid bindings");
     solar_os_display_target_t target;
     if (!solar_os_display_find_target(SOLAR_OS_DISPLAY_PRIMARY_TARGET, &target) ||
-        !target.width || !target.height) return ESP_ERR_NOT_FOUND;
+        !target.width || !target.height) { ESP_LOGW(TAG, "no display target"); return ESP_ERR_NOT_FOUND; }
     candidate.width=target.native_width ? target.native_width : target.width;
     candidate.height=target.native_height ? target.native_height : target.height;
     esp_err_t err = gt911_init_with_reset(candidate.bus,
@@ -113,17 +115,25 @@ esp_err_t solar_os_gt911_attach(const char *name,
                                    candidate.alternate_address,
                                    candidate.irq_pin, candidate.reset_pin,
                                    candidate.power_pin, candidate.power_active_level);
-    if (err != ESP_OK) { gt911_deinit(); return err; }
+    if (err != ESP_OK) { ESP_LOGW(TAG, "controller: %s", esp_err_to_name(err)); gt911_deinit(); return err; }
     strlcpy(candidate.name, name, sizeof(candidate.name));
     err=solar_os_input_source_open_typed(candidate.name, SOLAR_OS_INPUT_SOURCE_TOUCH,
         SOLAR_OS_INPUT_CAP_POINTER_ABSOLUTE | SOLAR_OS_INPUT_CAP_POINTER_BUTTONS |
         (candidate.home_key ? SOLAR_OS_INPUT_CAP_KEY_EVENTS : 0), true, &candidate.source);
-    if (err != ESP_OK) { gt911_deinit(); return err; }
+    if (err != ESP_OK) { ESP_LOGW(TAG, "input source: %s", esp_err_to_name(err)); gt911_deinit(); return err; }
     candidate.active=true;
     touch=candidate;
+    /* the poll only reads I2C and posts input events: a PSRAM stack will do
+     * when internal RAM is short (an RGB panel's line buffers, MaTouch 5") */
+    touch.worker_external = false;
     if (solar_os_task_create_pinned_internal(worker, touch.name, GT911_TASK_STACK,
             &touch, GT911_TASK_PRIORITY, &touch.worker_task, tskNO_AFFINITY,
-            SOLAR_OS_TASK_ROLE_BACKGROUND) != pdPASS) {
+            SOLAR_OS_TASK_ROLE_BACKGROUND) != pdPASS &&
+        !(touch.worker_external = true,
+          solar_os_task_create_pinned_external(worker, touch.name, GT911_TASK_STACK,
+            &touch, GT911_TASK_PRIORITY, &touch.worker_task, tskNO_AFFINITY,
+            SOLAR_OS_TASK_ROLE_BACKGROUND) == pdPASS)) {
+        ESP_LOGW(TAG, "worker task: no stack");
         clear();
         return ESP_ERR_NO_MEM;
     }
@@ -195,5 +205,8 @@ static void worker(void *arg)
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(GT911_POLL_MS));
     }
     device->worker_done = true;
-    solar_os_task_delete_internal(NULL);
+    if (device->worker_external)
+        solar_os_task_delete_external(NULL);
+    else
+        solar_os_task_delete_internal(NULL);
 }

@@ -46,6 +46,12 @@
 #ifndef SOLAR_OS_BOARD_RGB_PCLK_IDLE_HIGH
 #define SOLAR_OS_BOARD_RGB_PCLK_IDLE_HIGH 1
 #endif
+#ifndef SOLAR_OS_BOARD_RGB_BACKLIGHT_PIN
+#define SOLAR_OS_BOARD_RGB_BACKLIGHT_PIN -1 /* the expander's, if any */
+#endif
+#ifndef SOLAR_OS_BOARD_RGB_BACKLIGHT_ACTIVE_LOW
+#define SOLAR_OS_BOARD_RGB_BACKLIGHT_ACTIVE_LOW 0
+#endif
 #ifndef SOLAR_OS_BOARD_RGB_EXPANDER_ON_VALUE
 /* CH422G EXIO1 touch reset, EXIO2 backlight, EXIO3 LCD reset, EXIO5 USB
  * select high; EXIO4 (SD CS) low. */
@@ -188,6 +194,8 @@ static esp_err_t attach(const char *name,
         .touch_int_pin = SOLAR_OS_BOARD_RGB_TOUCH_INT_PIN,
         .expander_on_value = SOLAR_OS_BOARD_RGB_EXPANDER_ON_VALUE,
         .backlight_bit = SOLAR_OS_BOARD_RGB_EXPANDER_BACKLIGHT_BIT,
+        .backlight_pin = SOLAR_OS_BOARD_RGB_BACKLIGHT_PIN,
+        .backlight_active_low = SOLAR_OS_BOARD_RGB_BACKLIGHT_ACTIVE_LOW,
         .rotation = U8G2_R0,
     };
     memcpy(config.data_pins, data_pins, sizeof(config.data_pins));
