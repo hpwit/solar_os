@@ -62,10 +62,13 @@ SOLAR_OS_BOARD_RGB_HSYNC_TIMING = "8, 4, 8"
 SOLAR_OS_BOARD_RGB_VSYNC_TIMING = "8, 4, 8"
 SOLAR_OS_BOARD_RGB_PCLK_IDLE_HIGH = "1"
 SOLAR_OS_BOARD_RGB_TOUCH_INT_PIN = "-1"
-# The panel's interrupts on core 1: upstream keeps the USB host (keyboard)
-# and Wi-Fi on core 0, whose critical sections delay the line copies there
-# (solarOSmatouch moved the USB host to core 1 instead).
-SOLAR_OS_BOARD_RGB_ISR_CORE = "1"
+# The panel's interrupts on core 0, as solarOSmatouch: on core 1 they were
+# late about 15 times a second, the terminal idle (stale lines and a
+# picture shifted by up to 5 lines: jitter); on core 0, never.
+SOLAR_OS_BOARD_RGB_ISR_CORE = "0"
+# The USB host (tasks and interrupt) on core 1, away from the panel: its
+# critical sections on core 0 delay the line copies while typing.
+SOLAR_OS_BOARD_USB_HOST_CORE = "1"
 # No expander: the backlight is GPIO 10, low on.
 SOLAR_OS_BOARD_RGB_BACKLIGHT_PIN = "10"
 SOLAR_OS_BOARD_RGB_BACKLIGHT_ACTIVE_LOW = "1"

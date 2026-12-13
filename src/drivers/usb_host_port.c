@@ -23,6 +23,13 @@ void solar_os_usb_hid_setup_end(void);
 
 #define USB_STOP_TIMEOUT_MS 10000U
 #define USB_POLL_MS 20U
+/* Core of the USB host: its tasks, and its interrupt (allocated on the core
+ * that installs the host). A board with a parallel RGB panel keeps it off the
+ * panel's core: its critical sections there delay the line copies (jitter
+ * while typing). */
+#ifndef SOLAR_OS_BOARD_USB_HOST_CORE
+#define SOLAR_OS_BOARD_USB_HOST_CORE 0
+#endif
 
 typedef struct {
     hid_host_device_handle_t handle;
@@ -323,7 +330,7 @@ esp_err_t usb_host_port_stop(void)
     return ESP_OK;
 }
 
-esp_err_t usb_host_port_start(usb_host_port_callback_t callback)
+static esp_err_t start_here(usb_host_port_callback_t callback)
 {
     if (callback == NULL) return ESP_ERR_INVALID_ARG;
     if (host_installed) return ESP_ERR_INVALID_STATE;
@@ -353,21 +360,21 @@ esp_err_t usb_host_port_start(usb_host_port_callback_t callback)
     host_installed = true;
     atomic_store(&daemon_done, false);
     if (solar_os_task_create_pinned(library_task, "usb-lib", 3072, NULL, 3,
-        NULL, 0, SOLAR_OS_TASK_ROLE_SYSTEM) != pdPASS) {
+        NULL, SOLAR_OS_BOARD_USB_HOST_CORE, SOLAR_OS_TASK_ROLE_SYSTEM) != pdPASS) {
         atomic_store(&daemon_done, true);
         ret = ESP_ERR_NO_MEM;
         goto fail;
     }
     const hid_host_driver_config_t hid_config = {
         .create_background_task = true, .task_priority = 3, .stack_size = 4096,
-        .core_id = 0, .callback = connected,
+        .core_id = SOLAR_OS_BOARD_USB_HOST_CORE, .callback = connected,
     };
     ret = hid_host_install(&hid_config);
     if (ret != ESP_OK) goto fail;
     hid_installed = true;
     atomic_store(&worker_done, false);
     if (solar_os_task_create_pinned(connection_task, "usb-hid", 4096, NULL, 3,
-        NULL, 0, SOLAR_OS_TASK_ROLE_SYSTEM) != pdPASS) {
+        NULL, SOLAR_OS_BOARD_USB_HOST_CORE, SOLAR_OS_TASK_ROLE_SYSTEM) != pdPASS) {
         atomic_store(&worker_done, true);
         ret = ESP_ERR_NO_MEM;
         goto fail;
@@ -376,6 +383,33 @@ esp_err_t usb_host_port_start(usb_host_port_callback_t callback)
 fail:
     (void)usb_host_port_stop();
     return ret;
+}
+
+typedef struct {
+    usb_host_port_callback_t callback;
+    TaskHandle_t waiter;
+    esp_err_t result;
+} start_job_t;
+
+static void start_task(void *arg)
+{
+    start_job_t *job = arg;
+    job->result = start_here(job->callback);
+    xTaskNotifyGive(job->waiter);
+    solar_os_task_delete(NULL);
+}
+
+esp_err_t usb_host_port_start(usb_host_port_callback_t callback)
+{
+    if (xPortGetCoreID() == SOLAR_OS_BOARD_USB_HOST_CORE) return start_here(callback);
+    start_job_t job = {.callback = callback, .waiter = xTaskGetCurrentTaskHandle(),
+                       .result = ESP_FAIL};
+    if (solar_os_task_create_pinned(start_task, "usb-start", 4096, &job, 5, NULL,
+            SOLAR_OS_BOARD_USB_HOST_CORE, SOLAR_OS_TASK_ROLE_SYSTEM) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    return job.result;
 }
 
 esp_err_t usb_host_port_enable(void)
